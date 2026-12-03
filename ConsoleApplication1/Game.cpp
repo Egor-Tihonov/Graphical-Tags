@@ -1,8 +1,10 @@
 #include "Game.h"
 #include <SFML/Graphics.hpp>
+#include <cstdlib>
+#include <cstring>
 #include <numeric>
 #include <time.h>
-#include <Windows.h>
+#include <utility>
 
 
 
@@ -12,6 +14,8 @@ Game::Game(int size_of_tile, int left_indent, int top_indent)
 	TOP_INDENT = top_indent;
 	game_field[X][Y] = { 0 };
 	win = false;
+	is_moving = false;
+	moving_tile = 0;
 
 	BLOCK_WIDTH = size_of_tile;
 
@@ -24,9 +28,18 @@ Game::Game(int size_of_tile, int left_indent, int top_indent)
 
 void Game::start_game(std::string tiles, std::string background, RenderWindow& window)
 {
-	set_texture(background);
-	set_texture(tiles);
-	fill_sprites();
+	if (textures.empty()) { // textures are loaded once, the field is new on every start
+		set_texture(background);
+		set_texture(tiles);
+		fill_sprites();
+	}
+
+	for (int i = 0; i < X; i++)
+	{
+		memset(game_field[i], 0, sizeof(int) * X);
+	}
+
+	is_moving = false;
 	generate_field();
 	draw_field(window);
 }
@@ -40,9 +53,24 @@ void Game::draw_field(RenderWindow& window)
 		for (int j = 0; j < 4; j++)
 		{
 			numb = game_field[i][j];
+			if (is_moving && numb == moving_tile) { // drawn last, on top of the others
+				continue;
+			}
 			sprite[numb].setPosition(j * BLOCK_WIDTH + LEFT_INDENT, i * BLOCK_WIDTH + TOP_INDENT);
 			window.draw(sprite[numb]);
 		}
+	}
+
+	if (is_moving) {
+		float t = move_clock.getElapsedTime().asSeconds() / MOVE_TIME;
+		if (t >= 1) {
+			t = 1;
+			is_moving = false;
+		}
+
+		t = t * t * (3 - 2 * t); // smooth start and stop
+		sprite[moving_tile].setPosition(move_from + (move_to - move_from) * t);
+		window.draw(sprite[moving_tile]);
 	}
 }
 
@@ -103,40 +131,69 @@ void Game::generate_field()
 			game_field[i][j] = new_value;
 		}
 	}
+
+	if (!is_solvable()) { // swapping two tiles changes the parity and makes the field solvable
+		int xa = 0, ya = 0, xb = 0, yb = 0;
+		find_elem(1, xa, ya);
+		find_elem(2, xb, yb);
+		std::swap(game_field[xa][ya], game_field[xb][yb]);
+	}
+}
+
+bool Game::is_solvable()
+{
+	std::vector<int> tiles;
+	int empty_row = 0;
+
+	for (int i = 0; i < X; i++)
+	{
+		for (int j = 0; j < Y; j++)
+		{
+			if (game_field[i][j] == 16)
+			{
+				empty_row = i;
+			}
+			else
+			{
+				tiles.push_back(game_field[i][j]);
+			}
+		}
+	}
+
+	int inversions = 0;
+	for (int i = 0; i < tiles.size(); i++)
+	{
+		for (int j = i + 1; j < tiles.size(); j++)
+		{
+			if (tiles[i] > tiles[j])
+			{
+				inversions++;
+			}
+		}
+	}
+
+	// 4x4 board: solvable when inversions + row of the empty cell (from the top) is odd
+	return (inversions + empty_row) % 2 == 1;
+}
+
+std::vector<int> Game::get_field()
+{
+	std::vector<int> field;
+	for (int i = 0; i < X; i++)
+	{
+		for (int j = 0; j < Y; j++)
+		{
+			field.push_back(game_field[i][j]);
+		}
+	}
+	return field;
 }
 
 
-bool Game::logic(int mouse_x, int mouse_y, RenderWindow& window)
+bool Game::logic(int mouse_x, int mouse_y)
 {
 	win = move_tile(mouse_x, mouse_y);
-	if (win) {
-		bool ok = victory();
-		if (!ok) {
-			return 1;
-		}
-
-
-		for (int i = 0; i < X; i++)
-		{
-			memset(game_field[i], 0, sizeof(int) * X);
-		}
-
-		generate_field();
-	}
-
-	return 1;
-}
-
-bool Game::victory()
-{
-	int ok = MessageBoxA(NULL, "Victory!\n Do you want try again?", "Game", MB_YESNO);
-	if (ok == IDNO) {
-		return 0;
-	}
-	else if (ok == IDYES) {
-		return 1;
-	}
-	return 1;
+	return win;
 }
 
 void Game::set_texture(std::string path)
@@ -168,6 +225,12 @@ bool Game::move_tile(int mouse_x, int mouse_y) {
 
 	if ((game_field[mouse_y - 1][mouse_x] == 16 && mouse_y - 1 >= 0) || (game_field[mouse_y + 1][mouse_x] == 16 && mouse_y + 1 <= 3) || (game_field[mouse_y][mouse_x + 1] == 16 && mouse_x + 1 <= 3) || (game_field[mouse_y][mouse_x - 1] == 16 && mouse_x - 1 >= 0))
 	{
+		moving_tile = game_field[mouse_y][mouse_x]; // animate from the clicked cell to the empty one
+		move_from = Vector2f(mouse_x * BLOCK_WIDTH + LEFT_INDENT, mouse_y * BLOCK_WIDTH + TOP_INDENT);
+		move_to = Vector2f(ya * BLOCK_WIDTH + LEFT_INDENT, xa * BLOCK_WIDTH + TOP_INDENT);
+		is_moving = true;
+		move_clock.restart();
+
 		game_field[xa][ya] = game_field[mouse_y][mouse_x]; // move numbers
 		game_field[mouse_y][mouse_x] = 16;
 

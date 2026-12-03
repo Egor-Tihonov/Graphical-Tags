@@ -138,13 +138,22 @@
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Game.cpp" />
+    <ClCompile Include="Menu.cpp" />
+    <ClCompile Include="Solver.cpp" />
+    <ClCompile Include="Demo.cpp" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="Board.png" />
     <Image Include="Tiles.png" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="DejaVuSans.ttf" />
+  </ItemGroup>
+  <ItemGroup>
     <ClInclude Include="Game.h" />
+    <ClInclude Include="Menu.h" />
+    <ClInclude Include="Solver.h" />
+    <ClInclude Include="Demo.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
